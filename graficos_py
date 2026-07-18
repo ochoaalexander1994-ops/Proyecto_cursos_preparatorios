@@ -1,0 +1,62 @@
+import pyodbc
+import pandas as pd
+import matplotlib.pyplot as plt # Importaciones necesarias para gráficos
+import seaborn as sns
+
+# 1. Configura tus credenciales
+server = 'DESKTOP-MSEOFA7' 
+database = 'PRODUCCION' 
+connection_string = f'DRIVER={{ODBC Driver 17 for SQL Server}};SERVER={server};DATABASE={database};Trusted_Connection=yes;'
+
+# 2. Conectar y extraer datos
+try:
+    conn = pyodbc.connect(connection_string)
+    query = """
+    SELECT 
+        CONVERT(char(7), f.fa_fecha_pago, 121) AS fecha, 
+        c.cl_dirreccion AS direccion, 
+        SUM(f.fa_prima) AS sumatoria 
+    FROM FACTURACION f 
+    INNER JOIN CLIENTE c ON f.cl_codigo = c.cl_codigo 
+    GROUP BY CONVERT(char(7), f.fa_fecha_pago, 121), c.cl_dirreccion 
+    ORDER BY SUM(f.fa_prima) DESC
+    """
+    df = pd.read_sql(query, conn)
+    conn.close()
+    
+    print("Datos cargados exitosamente:")
+    print(df.head(100))
+
+    # --- AQUÍ EMPIEZA LA VISUALIZACIÓN ---
+    # Es seguro graficar aquí porque ya tienes los datos en la variable 'df'
+
+    # --- AQUÍ PONES EL CÓDIGO DE TU GRÁFICO ---
+    sns.set_theme(style="whitegrid")
+    
+    plt.figure(figsize=(10, 6))
+    
+    # OJO: Como tu consulta ahora es una sumatoria por fecha y dirección, 
+    # usar 'countplot' puede no darte lo que buscas. 
+    # Te recomiendo 'barplot' para ver la 'sumatoria' de prima:
+    sns.barplot(data=df, x='fecha', y='sumatoria', hue='direccion')
+    
+    plt.title('Distribución de Sumatoria por Fecha y Ciudad')
+    plt.xticks(rotation=45) # Esto ayuda si tienes muchas fechas
+    plt.show()
+    
+    sns.set_theme(style="whitegrid")
+
+    # Gráfico de barras
+    plt.figure(figsize=(10, 6))
+    sns.countplot(data=df, x='fecha')
+    plt.title('Distribución de Clientes por Ciudad')
+    plt.show()
+
+    # Gráfico lineal
+    plt.figure(figsize=(10, 6))
+    plt.plot(df['sumatoria'], marker='o', linestyle='-', color='b')
+    plt.title('sumatoria de prima')
+    plt.show()
+
+except Exception as e:
+    print(f"Error al conectar: {e}")
