@@ -1,0 +1,132 @@
+import pyodbc
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import warnings
+
+# Ignorar la advertencia de pandas sobre el conector SQL
+warnings.filterwarnings('ignore', category=UserWarning)
+
+# Configuración de credenciales de conexión
+server = 'DESKTOP-MSEOFA7'
+database = 'PRODUCCION'
+connection_string = f'DRIVER={{ODBC Driver 17 for SQL Server}};SERVER={server};DATABASE={database};Trusted_Connection=yes;'
+
+try:
+    # Conexión a la base de datos
+    conn = pyodbc.connect(connection_string)
+
+    # ==========================================
+    # GRÁFICO 1: Primas por Cobertura a lo largo del Año
+    # ==========================================
+    query_coberturas = """
+    SELECT 
+        CONVERT(char(7), f.fa_fecha_pago, 121) AS mes_anio, 
+        c.co_cobertura AS cobertura, 
+        CAST(SUM(f.fa_prima) AS DECIMAL(18,2)) AS total_prima 
+    FROM FACTURACION f 
+    INNER JOIN CONTRATO c ON f.cl_codigo = c.cl_codigo 
+    GROUP BY CONVERT(char(7), f.fa_fecha_pago, 121), c.co_cobertura 
+    ORDER BY mes_anio ASC;
+    """
+    
+    df_coberturas = pd.read_sql(query_coberturas, conn)
+    
+    if not df_coberturas.empty:
+        plt.figure(figsize=(14, 7))
+        sns.barplot(data=df_coberturas, x='mes_anio', y='total_prima', hue='cobertura', palette='tab10')
+        plt.title('Relación de Primas por Cobertura a lo largo del Año', fontsize=14, fontweight='bold')
+        plt.xlabel('Mes (Año-Mes)', fontsize=12)
+        plt.ylabel('Valor Total de Prima', fontsize=12)
+        plt.xticks(rotation=45, ha='right')
+        plt.legend(title='Cobertura', bbox_to_anchor=(1.05, 1), loc='upper left')
+        plt.tight_layout()
+        plt.show()
+
+    # ==========================================
+    # GRÁFICO 2: Top 10 Clientes con Mayor Pago de Primas
+    # ==========================================
+    query_clientes = """
+    SELECT TOP 10 
+        cl.cl_nombre AS cliente, 
+        CAST(SUM(f.fa_prima) AS DECIMAL(18,2)) AS total_prima 
+    FROM FACTURACION f 
+    INNER JOIN CLIENTE cl ON f.cl_codigo = cl.cl_codigo 
+    GROUP BY cl.cl_nombre 
+    ORDER BY total_prima DESC;
+    """
+    
+    df_clientes = pd.read_sql(query_clientes, conn)
+    
+    # Cerramos la conexión a la base de datos al terminar ambas consultas
+    conn.close()
+    
+    if not df_clientes.empty:
+        plt.figure(figsize=(13, 7))
+        # Gráfico horizontal para leer de forma óptima los nombres de las empresas
+        ax = sns.barplot(data=df_clientes, x='total_prima', y='cliente', palette='Blues_r')
+        plt.title('Top 10 Clientes con Mayor Pago de Primas', fontsize=14, fontweight='bold')
+        plt.xlabel('Valor Total de Prima', fontsize=12)
+        plt.ylabel('Cliente', fontsize=12)
+        
+        for p in ax.patches:
+            width = p.get_width()
+            valor_texto = f"{width:,.2f}"
+            ax.annotate(valor_texto,
+                        (width, p.get_y() + p.get_height() / 2.),
+                        xytext=(5, 0), textcoords='offset points',
+                        ha='left', va='center',
+                        fontsize=10, fontweight='semibold', color='black')
+        
+        plt.xlim(0, df_clientes['total_prima'].max() * 1.22)
+        
+        plt.tight_layout()
+        plt.show()
+
+   # ==========================================
+    # GRÁFICO 3: Top 10 Clientes con MENOR Pago de Primas en 2025
+    # ==========================================
+    conn = pyodbc.connect(connection_string)
+    
+    query_menores_2025 = """
+    SELECT TOP 10 
+        cl.cl_nombre AS cliente, 
+        CAST(SUM(f.fa_prima) AS DECIMAL(18,2)) AS total_prima 
+    FROM FACTURACION f 
+    INNER JOIN CLIENTE cl ON f.cl_codigo = cl.cl_codigo 
+    WHERE YEAR(f.fa_fecha_pago) = 2025
+    GROUP BY cl.cl_nombre 
+    ORDER BY total_prima ASC;
+    """
+    
+    df_menores = pd.read_sql(query_menores_2025, conn)
+    conn.close()
+    
+    if df_menores.empty:
+        print("No se encontraron registros de pagos para el año 2025.")
+    else:
+        plt.figure(figsize=(13, 7))
+        
+        # Corregido: Se asigna 'y' a hue y legend=False para evitar el warning de Seaborn
+        ax = sns.barplot(data=df_menores, x='total_prima', y='cliente', hue='cliente', palette='Reds_r', legend=False)
+        
+        plt.title('Top 10 Clientes con Menor Pago de Primas (Año 2025)', fontsize=14, fontweight='bold')
+        plt.xlabel('Valor Total de Prima', fontsize=12)
+        plt.ylabel('Cliente', fontsize=12)
+        
+        # Agregar los valores numéricos exactos al lado de cada barra
+        for p in ax.patches:
+            width = p.get_width()
+            valor_texto = f"{width:,.2f}"
+            ax.annotate(valor_texto,
+                        (width, p.get_y() + p.get_height() / 2.),
+                        xytext=(5, 0), textcoords='offset points',
+                        ha='left', va='center',
+                        fontsize=10, fontweight='bold', color='black')
+        
+        plt.xlim(0, df_menores['total_prima'].max() * 1.25)
+        plt.tight_layout()
+        plt.show()
+except Exception as e:
+    print(f"Ocurrió un error: {e}")
+    
