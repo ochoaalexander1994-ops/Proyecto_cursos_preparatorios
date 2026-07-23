@@ -1,0 +1,29 @@
+--Produccion de primas en base cobertura--
+SELECT 
+    CONVERT(char(7), f.fa_fecha_pago, 121) AS mes_anio, 
+    c.co_cobertura AS cobertura, 
+    ROUND(SUM(f.fa_prima), 2) AS total_prima 
+FROM FACTURACION f 
+INNER JOIN CONTRATO c ON f.cl_codigo = c.cl_codigo 
+GROUP BY CONVERT(char(7), f.fa_fecha_pago, 121), c.co_cobertura 
+ORDER BY mes_anio ASC;
+-- --Selecion top 10 de las empresas con mayor prima
+SELECT TOP 10 
+    cl.cl_nombre AS cliente, 
+    CAST(SUM(f.fa_prima) AS DECIMAL(18,2)) AS total_prima 
+FROM FACTURACION f 
+INNER JOIN CLIENTE cl ON f.cl_codigo = cl.cl_codigo 
+GROUP BY cl.cl_nombre 
+ORDER BY total_prima DESC;
+-- Seleccion top 10 de la empresa con menor prima 
+SELECT TOP 10 
+    cl.cl_nombre AS cliente, 
+    CAST(SUM(f.fa_prima) AS DECIMAL(18,2)) AS total_prima 
+FROM FACTURACION f 
+INNER JOIN CLIENTE cl ON f.cl_codigo = cl.cl_codigo 
+WHERE YEAR(f.fa_fecha_pago) = 2025
+GROUP BY cl.cl_nombre 
+ORDER BY total_prima ASC; 
+
+
+
